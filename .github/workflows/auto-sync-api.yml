@@ -1,0 +1,90 @@
+name: 自动同步彩票 API 域名
+
+# 站点每隔几天换一次 API 域名，本任务每天检查并自动更新报告里的写死域名
+on:
+  schedule:
+    - cron: '0 1 * * *'   # 每天 UTC 01:00（北京时间 09:00）
+  workflow_dispatch:       # 支持在 Actions 页面手动点运行
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 抓取站点最新域名
+        id: urls
+        run: |
+          set -e
+          content=$(curl -fsSL --max-time 20 https://applet.kwoqititiewtnwet.com/url.txt)
+          echo "最新配置："
+          echo "$content"
+          # 只取 https 开头的两行，按原顺序
+          mapfile -t https_urls < <(echo "$content" | grep '^https://' | tr -d '\r')
+          if [ "${#https_urls[@]}" -lt 1 ]; then
+            echo "::error::未从 url.txt 解析到 https 域名"
+            exit 1
+          fi
+          echo "primary=${https_urls[0]}" >> $GITHUB_OUTPUT
+          if [ "${#https_urls[@]}" -ge 2 ]; then
+            echo "backup=${https_urls[1]}" >> $GITHUB_OUTPUT
+          else
+            echo "backup=${https_urls[0]}" >> $GITHUB_OUTPUT
+          fi
+
+      - name: 替换报告中的域名并提交
+        env:
+          PRIMARY: ${{ steps.urls.outputs.primary }}
+          BACKUP: ${{ steps.urls.outputs.backup }}
+        run: |
+          set -e
+          FILE="facai/index.html"
+          if [ ! -f "$FILE" ]; then
+            echo "::error::找不到 $FILE"
+            exit 1
+          fi
+
+          # 提取当前报告里写死的第一个域名
+          current=$(grep -oE "https://[a-z0-9]+\.[a-z0-9]+\.(xyz|online)" "$FILE" | head -1 || true)
+          echo "当前域名: $current"
+          echo "最新域名: $PRIMARY"
+          if [ "$current" = "$PRIMARY" ]; then
+            echo "域名未变，无需更新"
+            exit 0
+          fi
+
+          # 逐个替换所有 api 域名（wss 不在报告里，不用管）
+          python3 - "$FILE" "$PRIMARY" "$BACKUP" << 'PY'
+          import re, sys
+          path, primary, backup = sys.argv[1], sys.argv[2], sys.argv[3]
+          with open(path, encoding='utf-8') as f:
+              text = f.read()
+          # 匹配 API_CANDIDATES 数组里的两行域名，整体替换
+          pattern = r"(var API_CANDIDATES = \[\s*)'https://[^']+',(\s*)'https://[^']+'(\s*\])"
+          new = r"\1'" + primary + r"',\2'" + backup + r"'\3"
+          text2, n = re.subn(pattern, new, text, count=1)
+          if n == 0:
+              # 兜底：全局替换所有出现的旧 https 域名
+              urls = re.findall(r"https://[a-z0-9]+\.[a-z0-9]+\.(?:xyz|online)", text)
+              for u in set(urls):
+                  text = text.replace(u, primary if u == urls[0] else backup)
+              text2 = text
+          with open(path, 'w', encoding='utf-8') as f:
+              f.write(text2)
+          print("已更新域名")
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$FILE"
+          if git diff --cached --quiet; then
+            echo "内容无变化"
+            exit 0
+          fi
+          git commit -m "chore: 自动同步 API 域名 -> $PRIMARY"
+          git push
+          echo "已提交并推送，GitHub Pages 将在几分钟后自动更新"
