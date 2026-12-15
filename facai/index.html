@@ -118,11 +118,12 @@
   .page-head .sub { margin-bottom: 0; }
   /* 正码统计：12 生肖矩阵 */
   .zstats-scroll {
-    width: 100%; overflow: auto; -webkit-overflow-scrolling: touch;
+    width: 100%; overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch;
     max-height: calc(100vh - 240px); min-height: 200px;
   }
   table.zstats {
-    min-width: 860px; border-collapse: separate; border-spacing: 0;
+    width: 100%; table-layout: fixed;
+    border-collapse: separate; border-spacing: 0;
     overflow: visible; border-radius: 0; background: transparent;
   }
   table.zstats thead th {
@@ -130,20 +131,20 @@
     background: var(--surface);
     box-shadow: inset 0 -0.5px 0 var(--border);
   }
-  table.zstats th, table.zstats td { padding: 8px 4px; text-align: center; vertical-align: top; }
+  table.zstats th, table.zstats td { padding: 8px 2px; text-align: center; vertical-align: top; }
   table.zstats th:not(:last-child), table.zstats td:not(:last-child) { border-right: 0.5px solid var(--border); }
-  table.zstats .zs-period { text-align: left; padding-left: 12px; color: var(--muted); white-space: nowrap; width: 88px; }
-  table.zstats td.zs-cell { padding: 6px 3px; }
-  .zs-nums { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 4px; justify-content: center; align-items: center; }
+  table.zstats .zs-period { text-align: left; padding-left: 6px; color: var(--muted); white-space: nowrap; width: 58px; }
+  table.zstats td.zs-cell { padding: 6px 1px; }
+  .zs-nums { display: flex; flex-direction: row; flex-wrap: wrap; gap: 3px; justify-content: center; align-items: center; }
   .zs-chip {
     position: relative;
     display: inline-flex; flex-direction: column; align-items: center; justify-content: center;
-    width: 36px; height: 36px; border-radius: 50%;
+    width: 30px; height: 30px; border-radius: 50%;
     line-height: 1; color: #fff; white-space: nowrap;
     box-shadow: inset 0 -2px 6px rgba(0,0,0,0.25);
   }
-  .zs-chip .zhnum { font-size: 13px; font-weight: 600; }
-  .zs-chip .wuxing { font-size: 9px; font-weight: 400; opacity: 0.9; margin-top: 2px; }
+  .zs-chip .zhnum { font-size: 11px; font-weight: 600; }
+  .zs-chip .wuxing { font-size: 8px; font-weight: 400; opacity: 0.9; margin-top: 1px; }
   .zs-chip.special { margin-top: 3px; }
   .zs-te {
     position: absolute; top: -7px; right: -7px;
@@ -236,15 +237,16 @@
     .tag { font-size: 10px; padding: 0 5px; margin-left: 2px; white-space: nowrap; }
     .freq-table td.num .num-wrap { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
     .freq-table td.num .tag { margin: 0; }
-    /* 正码统计表在手机上保持表格形态，横向/纵向都可滑动，表头固定 */
-    .zstats-scroll { margin: 0 -16px; padding: 0 16px; max-height: calc(100vh - 200px); }
-    table.zstats { min-width: 760px; }
-    table.zstats th, table.zstats td { padding: 6px 3px; }
-    .zs-chip { width: 32px; height: 32px; }
-    .zs-chip .zhnum { font-size: 12px; }
-    .zs-chip .wuxing { font-size: 8px; }
+    /* 正码统计：13 列挤进一屏，无横向滚动，仅纵向滚动 + 表头固定 */
+    .zstats-scroll { margin: 0; padding: 0; max-height: calc(100vh - 200px); }
+    table.zstats th, table.zstats td { padding: 5px 1px; font-size: 11px; }
+    .zs-chip { width: 22px; height: 22px; }
+    .zs-chip .zhnum { font-size: 10px; }
+    .zs-chip .wuxing { font-size: 7px; margin-top: 0; }
+    .zs-te { font-size: 7px; top: -5px; right: -5px; padding: 1px 2px; }
     .zod-tip { position: fixed; left: 12px !important; right: 12px; top: auto !important; bottom: 12px; width: auto; max-height: 70vh; overflow-y: auto; }
-    table.zstats .zs-period { width: 66px; font-size: 12px; padding-left: 8px; }
+    table.zstats .zs-period { width: 42px; font-size: 11px; padding-left: 4px; }
+    .zs-nums { gap: 2px; }
 
     .chart-box { height: min(440px, 58vh); padding: 12px; min-width: 900px; }
     .note { font-size: 13px; }
