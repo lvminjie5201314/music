@@ -181,8 +181,18 @@
   .pr-badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 0.5px solid var(--border); }
   .pr-badge.ok { color: var(--hot); border-color: var(--hot); }
   .pr-badge.pending { color: var(--accent); border-color: var(--accent); }
-  .pred-ball-sm { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; margin: 2px; }
+  .pred-ball-wrap { position: relative; display: inline-flex; margin: 2px; }
+  .pred-ball-sm { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; }
   .pred-ball-sm.guessed { box-shadow: 0 0 0 2px var(--hot); }
+  .pred-mark {
+    position: absolute; top: -5px; right: -5px;
+    width: 14px; height: 14px; border-radius: 50%;
+    display: inline-flex; align-items: center; justify-content: center;
+    font-size: 10px; font-weight: 700; line-height: 1;
+    box-shadow: 0 0 0 1px var(--bg);
+  }
+  .pred-mark.ok { background: #2e7d32; color: #fff; }
+  .pred-mark.no { background: #c62828; color: #fff; }
   .pred-nums { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 4px 0; }
   .pred-nums .pn-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
   /* 生肖详情浮层：桌面 hover，移动端点击 */
@@ -1243,11 +1253,11 @@
           ? '<span class="pr-badge ok">命中 ' + r.hit + '/' + PRED_SIZE + '</span>'
           : '<span class="pr-badge pending">待开奖</span>'
         var predicted = r.nums.map(function (n) {
-          var hit = done && r.actual && r.actual.indexOf(n) < 0
-          return '<span class="pred-ball-sm ' + (hit ? 'guessed' : '') + '" style="background:' + (y.color[n] || '#888') + '">' + String(n).padStart(2, '0') + '</span>'
+          var ok = done ? r.actual.indexOf(n) < 0 : null  // 不中推荐：没开出=预测对
+          return markedBall(n, y, ok)
         }).join('')
         var actual = done && r.actual
-          ? '<div class="pred-nums"><span class="pn-label">实际开出</span>' + r.actual.slice().map(function (n) { return '<span class="pred-ball-sm" style="background:' + (y.color[n] || '#888') + '">' + String(n).padStart(2, '0') + '</span>' }).join('') + '</div>'
+          ? '<div class="pred-nums"><span class="pn-label">实际开出</span>' + r.actual.slice().map(function (n) { return markedBall(n, y, null) }).join('') + '</div>'
           : ''
         return '<div class="pred-rec">' +
           '<div class="pred-rec-head"><span class="pr-period">第 ' + r.target + ' 期</span>' +
@@ -1382,6 +1392,13 @@
   function ballHtml(n, y, cls) {
     return '<span class="pred-ball-sm ' + (cls || '') + '" style="background:' + (y.color[n] || '#888') + '">' + String(n).padStart(2, '0') + '</span>'
   }
+  // 带对错角标的球：ok=null 不判定，true=预测对(绿✓)，false=预测错(红✗)
+  function markedBall(n, y, ok) {
+    var ball = '<span class="pred-ball-sm" style="background:' + (y.color[n] || '#888') + '">' + String(n).padStart(2, '0') + '</span>'
+    if (ok === null || ok === undefined) return '<span class="pred-ball-wrap">' + ball + '</span>'
+    return '<span class="pred-ball-wrap">' + ball +
+      '<span class="pred-mark ' + (ok ? 'ok' : 'no') + '">' + (ok ? '✓' : '✗') + '</span></span>'
+  }
 
   function renderPingma() {
     var y = current()
@@ -1441,10 +1458,16 @@
         var b3 = done
           ? '<span class="pr-badge ' + (r.threeHit ? 'ok' : '') + '">3中3 ' + (r.threeHit ? '中' : '未') + '</span>'
           : '<span class="pr-badge pending">3中3 待</span>'
-        var twoHtml = r.two.map(function (n) { return ballHtml(n, y, done && r.actual && r.actual.indexOf(n) >= 0 ? 'guessed' : '') }).join('')
-        var threeHtml = r.three.map(function (n) { return ballHtml(n, y, done && r.actual && r.actual.indexOf(n) >= 0 ? 'guessed' : '') }).join('')
+        var twoHtml = r.two.map(function (n) {
+          var ok = done ? r.actual.indexOf(n) >= 0 : null  // 平码推荐：开出=预测对
+          return markedBall(n, y, ok)
+        }).join('')
+        var threeHtml = r.three.map(function (n) {
+          var ok = done ? r.actual.indexOf(n) >= 0 : null
+          return markedBall(n, y, ok)
+        }).join('')
         var actualHtml = done && r.actual
-          ? '<div class="pred-nums"><span class="pn-label">实际开出</span>' + r.actual.map(function (n) { return ballHtml(n, y) }).join('') + '</div>'
+          ? '<div class="pred-nums"><span class="pn-label">实际开出</span>' + r.actual.map(function (n) { return markedBall(n, y, null) }).join('') + '</div>'
           : ''
         return '<div class="pred-rec">' +
           '<div class="pred-rec-head"><span class="pr-period">第 ' + r.target + ' 期</span><span class="pr-meta">基于第 ' + r.created + ' 期</span>' + b2 + b3 + '</div>' +
