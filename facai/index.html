@@ -338,6 +338,7 @@
       <button id="tabTable">表格视图</button>
       <button id="tabZstats">正码统计</button>
       <button id="tabPredict">不中推荐</button>
+      <button id="tabPingma">平码推荐</button>
       <button id="tabChart">图表视图</button>
       <button id="tabHistory">开奖历史</button>
     </div>
@@ -441,6 +442,23 @@
       <div class="pred-history" id="predHistory"></div>
     </div>
     <p class="note">推荐基于长期频率、近期热度、爆冷风险、降温动量多维度筛选，从下期开始统计。每次打开页面自动核对已开奖的推荐；命中数指推荐的 5 个号中实际未开出的个数，命中率 = 累计命中 / (推荐次数 × 5)。彩票每期独立随机，历史准确率不代表未来，仅供参考。</p>
+  </div>
+
+  <div id="panelPingma" class="panel">
+    <div class="toolbar">
+      <span class="note" id="pingmaMsg" style="margin:0"></span>
+      <button class="btn-primary" id="refreshPingma" style="margin-left:auto">刷新推荐</button>
+    </div>
+    <div class="pred-summary" id="pmSummary"></div>
+    <div class="pred-block">
+      <div class="pred-block-title">下期预测 · 2中2 / 3中3</div>
+      <div id="pmNext"></div>
+    </div>
+    <div class="pred-block">
+      <div class="pred-block-title">历史记录 <span class="pred-hint" id="pmHint"></span></div>
+      <div class="pred-history" id="pmHistory"></div>
+    </div>
+    <p class="note">两组独立推荐：2中2（2 个号全中）、3中3（3 个号全中），各有独立命中率。算法综合长期/近期热度、近10期动量、遗漏周期、五行、生肖、波色、单双均衡筛选。基准概率：随机选号 2中2 约 1.3%、3中3 约 0.1%（每期 6 个正码）。彩票每期独立随机，历史准确率不代表未来。</p>
   </div>
 
   <div id="panelChart" class="panel">
@@ -1250,12 +1268,208 @@
     showMsg('已重新生成推荐', '完成', 2000)
   })
 
+  // ===== 平码推荐：2中2 / 3中3 两组独立，跨期 localStorage 记录 =====
+  var PM_KEY = 'lotto_pingma_v1'
+
+  function pmStore() {
+    try {
+      var o = JSON.parse(localStorage.getItem(PM_KEY) || '{}')
+      if (!o.records) o.records = []
+      return o
+    } catch (e) { return { records: [] } }
+  }
+  function pmSave(o) { try { localStorage.setItem(PM_KEY, JSON.stringify(o)) } catch (e) {} }
+
+  // 全方位热度评分 + 均衡约束选号，返回 {two:[号], three:[号]}
+  function computePingma(y) {
+    var draws = (y.draws || []).slice().reverse()
+    if (draws.length < 60) return null
+    var zheng = function (d) { return (d.nums || []).slice(0, 6) }
+    var win = function (w) {
+      var c = {}; for (var n = 1; n <= 49; n++) c[n] = 0
+      draws.slice(-w).forEach(function (d) { zheng(d).forEach(function (n) { c[n]++ }) })
+      return c
+    }
+    var w10 = win(10), w30 = win(30), w50 = win(50), w350 = win(350)
+    var avgGap = {}, miss = {}
+    for (var n = 1; n <= 49; n++) {
+      var s = 0, gaps = []
+      for (var i = 0; i < draws.length; i++) {
+        if (zheng(draws[i]).indexOf(n) >= 0) { gaps.push(s); s = 0 } else s++
+      }
+      avgGap[n] = gaps.length ? gaps.reduce(function (a, b) { return a + b }, 0) / gaps.length : 1
+      var m = 0
+      for (var j = draws.length - 1; j >= 0; j--) { if (zheng(draws[j]).indexOf(n) >= 0) break; m++ }
+      miss[n] = m
+    }
+    function norm(v) {
+      var mn = Math.min.apply(null, v), mx = Math.max.apply(null, v)
+      return v.map(function (x) { return mx === mn ? 0.5 : (x - mn) / (mx - mn) })
+    }
+    var idx = []; for (var k = 1; k <= 49; k++) idx.push(k)
+    var nLong = norm(idx.map(function (n) { return w350[n] }))
+    var nRecent = norm(idx.map(function (n) { return w50[n] }))
+    var nW10 = norm(idx.map(function (n) { return w10[n] }))
+    var mom = {}; idx.forEach(function (n) { mom[n] = w10[n] / 10 - w30[n] / 30 })
+    var nMom = norm(idx.map(function (n) { return mom[n] }))
+    var table = idx.map(function (n) {
+      return {
+        n: n, zod: y.zodiac[n] || '', wx: (y.material && y.material[n]) || '',
+        color: y.color[n] || '', odd: n % 2 ? '单' : '双',
+        w350: w350[n], w50: w50[n], miss: miss[n],
+        ratio: miss[n] / avgGap[n], mom: mom[n]
+      }
+    })
+    table.forEach(function (x, i) {
+      var mid = 1 - Math.abs(x.ratio - 1) / 2
+      x.score = nLong[i] * 30 + nRecent[i] * 25 + nW10[i] * 15 + nMom[i] * 20 + mid * 10
+    })
+    function pick(k, exclude) {
+      var pool = table.filter(function (x) { return exclude.indexOf(x.n) < 0 })
+        .sort(function (a, b) { return b.score - a.score })
+      var chosen = [], used = { wx: {}, zod: {}, color: {}, odd: {} }
+      pool.forEach(function (x) {
+        if (chosen.length >= k) return
+        if ((used.wx[x.wx] || 0) >= 1 || (used.zod[x.zod] || 0) >= 1 ||
+            (used.color[x.color] || 0) >= 2 || (used.odd[x.odd] || 0) >= k - 1) return
+        chosen.push(x)
+        used.wx[x.wx] = (used.wx[x.wx] || 0) + 1
+        used.zod[x.zod] = (used.zod[x.zod] || 0) + 1
+        used.color[x.color] = (used.color[x.color] || 0) + 1
+        used.odd[x.odd] = (used.odd[x.odd] || 0) + 1
+      })
+      if (chosen.length < k) pool.forEach(function (x) {
+        if (chosen.length < k && chosen.indexOf(x) < 0) chosen.push(x)
+      })
+      return chosen.map(function (x) { return x.n })
+    }
+    var two = pick(2, [])
+    var three = pick(3, two)
+    return { two: two, three: three, table: table }
+  }
+
+  function pmReconcile(y) {
+    var store = pmStore()
+    var byPeriod = {}
+    ;(y.draws || []).forEach(function (d) { byPeriod[String(d.period)] = d })
+    var changed = false
+    store.records.forEach(function (r) {
+      if (r.twoHit !== null && r.twoHit !== undefined) return
+      var d = byPeriod[String(r.target)]
+      if (!d) return
+      var opened = (d.nums || []).slice(0, 6)
+      r.twoHit = r.two.every(function (n) { return opened.indexOf(n) >= 0 }) ? 1 : 0
+      r.threeHit = r.three.every(function (n) { return opened.indexOf(n) >= 0 }) ? 1 : 0
+      r.actual = opened.slice()
+      changed = true
+    })
+    if (changed) pmSave(store)
+    return store
+  }
+
+  function pmStats(records) {
+    var done = records.filter(function (r) { return r.twoHit !== null && r.twoHit !== undefined })
+    var t2 = done.filter(function (r) { return r.twoHit }).length
+    var t3 = done.filter(function (r) { return r.threeHit }).length
+    return {
+      done: done.length, pending: records.length - done.length,
+      hit2: t2, hit3: t3,
+      rate2: done.length ? t2 / done.length * 100 : 0,
+      rate3: done.length ? t3 / done.length * 100 : 0
+    }
+  }
+
+  function ballHtml(n, y, cls) {
+    return '<span class="pred-ball-sm ' + (cls || '') + '" style="background:' + (y.color[n] || '#888') + '">' + String(n).padStart(2, '0') + '</span>'
+  }
+
+  function renderPingma() {
+    var y = current()
+    var draws = (y.draws || []).slice().reverse()
+    if (!draws.length) { $('pmNext').innerHTML = '<div class="note">暂无数据</div>'; return }
+    var store = pmReconcile(y)
+    var last = draws[draws.length - 1]
+    var lastPeriod = String(last.period)
+    var target = String(parseInt(lastPeriod, 10) + 1)
+
+    var hasTarget = store.records.some(function (r) { return String(r.target) === target })
+    if (!hasTarget) {
+      var r = computePingma(y)
+      if (r) {
+        store.records.push({
+          target: target, two: r.two, three: r.three,
+          created: lastPeriod, time: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          twoHit: null, threeHit: null, actual: null
+        })
+        pmSave(store)
+      }
+    }
+
+    var st = pmStats(store.records)
+    $('pmSummary').innerHTML =
+      '<div class="ps-item"><div class="ps-label">已判定</div><div class="ps-value">' + st.done + ' 期</div></div>' +
+      '<div class="ps-item"><div class="ps-label">待开奖</div><div class="ps-value">' + st.pending + ' 期</div></div>' +
+      '<div class="ps-item"><div class="ps-label">2中2 命中率</div><div class="ps-value hl">' + st.rate2.toFixed(1) + '%</div></div>' +
+      '<div class="ps-item"><div class="ps-label">3中3 命中率</div><div class="ps-value hl">' + st.rate3.toFixed(1) + '%</div></div>'
+
+    var next = store.records.filter(function (r) { return String(r.target) === target })[0]
+    if (next) {
+      var twoBalls = next.two.map(function (n) {
+        var z = y.zodiac[n] || ''
+        return '<div class="pred-ball"><span class="ball ' + (y.color[n] === '#FF0000' ? 'red' : y.color[n] === '#0000FF' ? 'blue' : 'green') + '"><span class="bnum">' + String(n).padStart(2, '0') + '</span><span class="bzod">' + z + '</span></span></div>'
+      }).join('')
+      var threeBalls = next.three.map(function (n) {
+        var z = y.zodiac[n] || ''
+        return '<div class="pred-ball"><span class="ball ' + (y.color[n] === '#FF0000' ? 'red' : y.color[n] === '#0000FF' ? 'blue' : 'green') + '"><span class="bnum">' + String(n).padStart(2, '0') + '</span><span class="bzod">' + z + '</span></span></div>'
+      }).join('')
+      $('pmNext').innerHTML =
+        '<div class="pred-block-title" style="font-size:13px;color:var(--muted);margin-bottom:6px">2中2 · 2个全中</div>' +
+        '<div class="pred-balls">' + twoBalls + '</div>' +
+        '<div class="pred-block-title" style="font-size:13px;color:var(--muted);margin:14px 0 6px">3中3 · 3个全中</div>' +
+        '<div class="pred-balls">' + threeBalls + '</div>' +
+        '<div class="pred-meta">目标：第 ' + target + ' 期（基于第 ' + lastPeriod + ' 期）· ' + next.time + ' 生成</div>'
+    }
+
+    var recs = store.records.slice().reverse()
+    if (!recs.length) $('pmHistory').innerHTML = '<div class="note">暂无记录</div>'
+    else {
+      $('pmHistory').innerHTML = recs.map(function (r) {
+        var done = r.twoHit !== null && r.twoHit !== undefined
+        var b2 = done
+          ? '<span class="pr-badge ' + (r.twoHit ? 'ok' : '') + '">2中2 ' + (r.twoHit ? '中' : '未') + '</span>'
+          : '<span class="pr-badge pending">2中2 待</span>'
+        var b3 = done
+          ? '<span class="pr-badge ' + (r.threeHit ? 'ok' : '') + '">3中3 ' + (r.threeHit ? '中' : '未') + '</span>'
+          : '<span class="pr-badge pending">3中3 待</span>'
+        var twoHtml = r.two.map(function (n) { return ballHtml(n, y, done && r.actual && r.actual.indexOf(n) >= 0 ? 'guessed' : '') }).join('')
+        var threeHtml = r.three.map(function (n) { return ballHtml(n, y, done && r.actual && r.actual.indexOf(n) >= 0 ? 'guessed' : '') }).join('')
+        var actualHtml = done && r.actual
+          ? '<div class="pred-nums"><span class="pn-label">实际开出</span>' + r.actual.map(function (n) { return ballHtml(n, y) }).join('') + '</div>'
+          : ''
+        return '<div class="pred-rec">' +
+          '<div class="pred-rec-head"><span class="pr-period">第 ' + r.target + ' 期</span><span class="pr-meta">基于第 ' + r.created + ' 期</span>' + b2 + b3 + '</div>' +
+          '<div class="pred-nums"><span class="pn-label">2中2</span>' + twoHtml + '<span class="pn-label" style="margin-left:8px">3中3</span>' + threeHtml + '</div>' +
+          actualHtml + '</div>'
+      }).join('')
+    }
+    $('pmHint').textContent = '共 ' + store.records.length + ' 条'
+  }
+
+  $('refreshPingma').addEventListener('click', function () {
+    var store = pmStore()
+    store.records = store.records.filter(function (r) { return r.twoHit !== null && r.twoHit !== undefined })
+    pmSave(store)
+    renderPingma()
+    showMsg('已重新生成推荐', '完成', 2000)
+  })
+
   function renderAll() {
     renderCards()
     renderTable()
     renderHistory()
     renderZstats()
     renderPredict()
+    renderPingma()
     $('historyTotal').textContent = current().draws.length
     if ($('panelChart').classList.contains('active')) renderChart()
   }
@@ -1269,19 +1483,21 @@
 
   function switchTab(name) {
     if (name !== 'Zstats') hideZodTip();
-    ['Live', 'Table', 'Zstats', 'Predict', 'Chart', 'History'].forEach(function (n) {
+    ['Live', 'Table', 'Zstats', 'Predict', 'Pingma', 'Chart', 'History'].forEach(function (n) {
       $('tab' + n).classList.toggle('active', n === name)
       $('panel' + n).classList.toggle('active', n === name)
     })
     if (name === 'Chart') renderChart()
     if (name === 'Zstats') renderZstats()
     if (name === 'Predict') renderPredict()
+    if (name === 'Pingma') renderPingma()
     if (name === 'Live') refreshLive()
   }
   $('tabLive').addEventListener('click', function () { switchTab('Live') })
   $('tabTable').addEventListener('click', function () { switchTab('Table') })
   $('tabZstats').addEventListener('click', function () { switchTab('Zstats') })
   $('tabPredict').addEventListener('click', function () { switchTab('Predict') })
+  $('tabPingma').addEventListener('click', function () { switchTab('Pingma') })
   $('tabChart').addEventListener('click', function () { switchTab('Chart') })
   $('tabHistory').addEventListener('click', function () { switchTab('History') })
 
