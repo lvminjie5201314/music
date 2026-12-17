@@ -182,7 +182,9 @@
   .pr-badge.ok { color: var(--hot); border-color: var(--hot); }
   .pr-badge.pending { color: var(--accent); border-color: var(--accent); }
   .pred-ball-wrap { position: relative; display: inline-flex; margin: 2px; }
-  .pred-ball-sm { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; }
+  .pred-ball-sm { display: inline-flex; flex-direction: column; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; color: #fff; line-height: 1; }
+  .pred-ball-sm .pb-num { font-size: 12px; font-weight: 600; }
+  .pred-ball-sm .pb-zod { font-size: 8px; font-weight: 400; opacity: 0.9; margin-top: 2px; }
   .pred-ball-sm.guessed { box-shadow: 0 0 0 2px var(--hot); }
   .pred-mark {
     position: absolute; top: -5px; right: -5px;
@@ -1394,7 +1396,9 @@
   }
   // 带对错角标的球：ok=null 不判定，true=预测对(绿✓)，false=预测错(红✗)
   function markedBall(n, y, ok) {
-    var ball = '<span class="pred-ball-sm" style="background:' + (y.color[n] || '#888') + '">' + String(n).padStart(2, '0') + '</span>'
+    var ball = '<span class="pred-ball-sm" style="background:' + (y.color[n] || '#888') + '">' +
+      '<span class="pb-num">' + String(n).padStart(2, '0') + '</span>' +
+      '<span class="pb-zod">' + (y.zodiac[n] || '') + '</span></span>'
     if (ok === null || ok === undefined) return '<span class="pred-ball-wrap">' + ball + '</span>'
     return '<span class="pred-ball-wrap">' + ball +
       '<span class="pred-mark ' + (ok ? 'ok' : 'no') + '">' + (ok ? '✓' : '✗') + '</span></span>'
