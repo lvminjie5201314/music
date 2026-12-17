@@ -156,6 +156,35 @@
   .zs-chip.c-red { background: #c62828; }
   .zs-chip.c-blue { background: #1565c0; }
   .zs-chip.c-green { background: #2e7d32; }
+  /* 不中推荐 */
+  .pred-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .pred-summary .ps-item { background: var(--surface); border: 0.5px solid var(--border); border-radius: 10px; padding: 12px 14px; text-align: center; }
+  .pred-summary .ps-label { font-size: 12px; color: var(--muted); }
+  .pred-summary .ps-value { font-size: 22px; font-weight: 600; margin-top: 4px; }
+  .pred-summary .ps-value.hl { color: var(--accent); }
+  .pred-block { background: var(--surface); border: 0.5px solid var(--border); border-radius: 10px; padding: 14px 16px; margin-bottom: 14px; }
+  .pred-block-title { font-size: 14px; font-weight: 600; margin-bottom: 12px; }
+  .pred-hint { font-size: 12px; color: var(--muted); font-weight: 400; margin-left: 8px; }
+  .pred-balls { display: flex; gap: 10px; flex-wrap: wrap; }
+  .pred-ball { display: flex; flex-direction: column; align-items: center; }
+  .pred-ball .ball { width: 44px; height: 44px; }
+  .pred-ball .ball .bnum { font-size: 15px; }
+  .pred-ball .ball .bzod { font-size: 9px; }
+  .pred-meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .pred-rec { border-top: 0.5px solid var(--border); padding: 10px 0; }
+  .pred-rec:first-child { border-top: 0; }
+  .pred-rec-head { display: flex; align-items: center; gap: 12px; font-size: 13px; margin-bottom: 6px; flex-wrap: wrap; }
+  .pred-rec-head .pr-period { font-weight: 600; }
+  .pred-rec-head .pr-result { margin-left: auto; }
+  .pr-hit { color: var(--hot); }
+  .pr-miss { color: var(--muted); }
+  .pr-badge { font-size: 11px; padding: 1px 7px; border-radius: 999px; border: 0.5px solid var(--border); }
+  .pr-badge.ok { color: var(--hot); border-color: var(--hot); }
+  .pr-badge.pending { color: var(--accent); border-color: var(--accent); }
+  .pred-ball-sm { display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; border-radius: 50%; color: #fff; font-size: 12px; font-weight: 600; margin: 2px; }
+  .pred-ball-sm.guessed { box-shadow: 0 0 0 2px var(--hot); }
+  .pred-nums { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; margin: 4px 0; }
+  .pred-nums .pn-label { font-size: 12px; color: var(--muted); margin-right: 4px; }
   /* 生肖详情浮层：桌面 hover，移动端点击 */
   .zod-tip {
     display: none; position: fixed; z-index: 2000;
@@ -235,6 +264,8 @@
     .theory-cell, .bar-cell { display: none !important; }
     .mobile-sort { display: block; }
     .tag { font-size: 10px; padding: 0 5px; margin-left: 2px; white-space: nowrap; }
+    .pred-summary { grid-template-columns: 1fr 1fr; }
+    .pred-summary .ps-value { font-size: 19px; }
     .freq-table td.num .num-wrap { display: inline-flex; align-items: center; gap: 3px; white-space: nowrap; }
     .freq-table td.num .tag { margin: 0; }
     /* 正码统计：13 列挤进一屏，无横向滚动，仅纵向滚动 + 表头固定 */
@@ -306,6 +337,7 @@
       <button id="tabLive" class="active">开奖直播</button>
       <button id="tabTable">表格视图</button>
       <button id="tabZstats">正码统计</button>
+      <button id="tabPredict">不中推荐</button>
       <button id="tabChart">图表视图</button>
       <button id="tabHistory">开奖历史</button>
     </div>
@@ -392,6 +424,23 @@
       <button id="zNext">下一页</button>
     </div>
     <p class="note">每期开出的 6 个正码按生肖归列，格内显示号码、五行，底色为波色（红/蓝/绿）。同生肖多个号码时纵向排列。</p>
+  </div>
+
+  <div id="panelPredict" class="panel">
+    <div class="toolbar">
+      <span class="note" id="predictMsg" style="margin:0"></span>
+      <button class="btn-primary" id="refreshPredict" style="margin-left:auto">刷新推荐</button>
+    </div>
+    <div class="pred-summary" id="predSummary"></div>
+    <div class="pred-block">
+      <div class="pred-block-title">下期预测 · 5 个不中号码</div>
+      <div id="predNext"></div>
+    </div>
+    <div class="pred-block">
+      <div class="pred-block-title">历史记录 <span class="pred-hint" id="predHint"></span></div>
+      <div class="pred-history" id="predHistory"></div>
+    </div>
+    <p class="note">推荐基于长期频率、近期热度、爆冷风险、降温动量多维度筛选，从下期开始统计。每次打开页面自动核对已开奖的推荐；命中数指推荐的 5 个号中实际未开出的个数，命中率 = 累计命中 / (推荐次数 × 5)。彩票每期独立随机，历史准确率不代表未来，仅供参考。</p>
   </div>
 
   <div id="panelChart" class="panel">
@@ -1037,11 +1086,176 @@
     if (!e.target.closest('#zodTip') && !e.target.closest('.zs-chip')) hideZodTip()
   })
 
+  // ===== 不中推荐：多维度筛选 + 跨期 localStorage 记录 =====
+  var PRED_KEY = 'lotto_predict_v1'
+  var PRED_SIZE = 5
+
+  function predStore() {
+    try {
+      var s = localStorage.getItem(PRED_KEY)
+      var o = s ? JSON.parse(s) : {}
+      if (!o.records) o.records = []
+      return o
+    } catch (e) { return { records: [] } }
+  }
+  function predSave(o) {
+    try { localStorage.setItem(PRED_KEY, JSON.stringify(o)) } catch (e) {}
+  }
+
+  // 和 predict_final.mjs 一致的筛选逻辑，输入当前年份数据，输出 5 个候选号
+  function computeCandidates(y) {
+    var draws = (y.draws || []).slice().reverse()  // 转回时间正序
+    if (draws.length < 60) return []
+    var zheng = function (d) { return (d.nums || []).slice(0, 6) }
+    var win = function (w) {
+      var c = {}; for (var n = 1; n <= 49; n++) c[n] = 0
+      draws.slice(-w).forEach(function (d) { zheng(d).forEach(function (n) { c[n]++ }) })
+      return c
+    }
+    var w10 = win(10), w30 = win(30), w50 = win(50), w350 = win(350)
+    var avgGap = {}, miss = {}
+    for (var n = 1; n <= 49; n++) {
+      var streak = 0, gaps = [], mx = 0
+      for (var i = 0; i < draws.length; i++) {
+        if (zheng(draws[i]).indexOf(n) >= 0) { gaps.push(streak); streak = 0 }
+        else { streak++; if (streak > mx) mx = streak }
+      }
+      var sum = gaps.reduce(function (a, b) { return a + b }, 0)
+      avgGap[n] = gaps.length ? sum / gaps.length : 1
+      var m = 0
+      for (var j = draws.length - 1; j >= 0; j--) { if (zheng(draws[j]).indexOf(n) >= 0) break; m++ }
+      miss[n] = m
+    }
+    var idx = []; for (var k = 1; k <= 49; k++) idx.push(k)
+    function norm(vals) {
+      var mn = Math.min.apply(null, vals), mx = Math.max.apply(null, vals)
+      return vals.map(function (v) { return mx === mn ? 0.5 : (v - mn) / (mx - mn) })
+    }
+    var mom = {}
+    idx.forEach(function (n) { mom[n] = w10[n] / 10 - w30[n] / 30 })
+    var arr = idx.map(function (n) {
+      return {
+        n: n, w350: w350[n], w50: w50[n], w10: w10[n],
+        ratio: miss[n] / avgGap[n], mom: mom[n],
+        burst: (miss[n] / avgGap[n] >= 1.8) || (mom[n] > 0.10)
+      }
+    })
+    var safe = arr.filter(function (x) { return !x.burst })
+    var sLong = norm(safe.map(function (x) { return x.w350 }))
+    var sRecent = norm(safe.map(function (x) { return x.w50 }))
+    var sMom = norm(safe.map(function (x) { return x.mom }))
+    safe.forEach(function (x, i) { x.score = (1 - sLong[i]) * 40 + (1 - sRecent[i]) * 35 + (1 - sMom[i]) * 25 })
+    safe.sort(function (a, b) { return b.score - a.score })
+    return safe.slice(0, PRED_SIZE)
+  }
+
+  // 核对：把已开奖的目标期标记结果
+  function predReconcile(y) {
+    var store = predStore()
+    var byPeriod = {}
+    ;(y.draws || []).forEach(function (d) { byPeriod[String(d.period)] = d })
+    var changed = false
+    store.records.forEach(function (r) {
+      if (r.hit !== null && r.hit !== undefined) return
+      var d = byPeriod[String(r.target)]
+      if (!d) return
+      var opened = (d.nums || []).slice(0, 6)
+      r.hit = r.nums.filter(function (n) { return opened.indexOf(n) < 0 }).length
+      r.actual = opened.slice()
+      changed = true
+    })
+    if (changed) predSave(store)
+    return store
+  }
+
+  // 计算汇总：命中率 = 命中数 / 已判定记录数×5
+  function predStats(records) {
+    var done = records.filter(function (r) { return r.hit !== null && r.hit !== undefined })
+    var hits = done.reduce(function (s, r) { return s + r.hit }, 0)
+    var total = done.length * PRED_SIZE
+    return { done: done.length, pending: records.length - done.length, hits: hits, total: total, rate: total ? hits / total * 100 : 0 }
+  }
+
+  function renderPredict() {
+    var y = current()
+    var draws = (y.draws || []).slice().reverse()
+    if (!draws.length) { $('predNext').innerHTML = '<div class="note">暂无数据</div>'; return }
+    var store = predReconcile(y)
+    var last = draws[draws.length - 1]
+    var lastPeriod = String(last.period)
+    var target = String(parseInt(lastPeriod, 10) + 1)
+
+    // 若目标期还没有记录，则新建（从功能启用后的下期开始）
+    var hasTarget = store.records.some(function (r) { return String(r.target) === target })
+    if (!hasTarget) {
+      var cands = computeCandidates(y)
+      if (cands.length) {
+        store.records.push({
+          target: target, nums: cands.map(function (x) { return x.n }),
+          created: lastPeriod, time: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          hit: null, actual: null
+        })
+        predSave(store)
+      }
+    }
+
+    var st = predStats(store.records)
+    $('predSummary').innerHTML =
+      '<div class="ps-item"><div class="ps-label">已判定</div><div class="ps-value">' + st.done + ' 期</div></div>' +
+      '<div class="ps-item"><div class="ps-label">待开奖</div><div class="ps-value">' + st.pending + ' 期</div></div>' +
+      '<div class="ps-item"><div class="ps-label">命中 / 总数</div><div class="ps-value">' + st.hits + ' / ' + st.total + '</div></div>' +
+      '<div class="ps-item"><div class="ps-label">命中率</div><div class="ps-value hl">' + st.rate.toFixed(1) + '%</div></div>'
+
+    var nextRec = store.records.filter(function (r) { return String(r.target) === target })[0]
+    if (nextRec) {
+      var balls = nextRec.nums.map(function (n) {
+        var z = y.zodiac[n] || ''
+        return '<div class="pred-ball"><span class="ball ' + (y.color[n] === '#FF0000' ? 'red' : y.color[n] === '#0000FF' ? 'blue' : 'green') + '"><span class="bnum">' + String(n).padStart(2, '0') + '</span><span class="bzod">' + z + '</span></span></div>'
+      }).join('')
+      $('predNext').innerHTML = '<div class="pred-balls">' + balls + '</div>' +
+        '<div class="pred-meta">目标：第 ' + target + ' 期（基于第 ' + lastPeriod + ' 期数据）· ' + nextRec.time + ' 生成</div>'
+    }
+
+    var recs = store.records.slice().reverse()
+    if (!recs.length) { $('predHistory').innerHTML = '<div class="note">暂无记录</div>' }
+    else {
+      $('predHistory').innerHTML = recs.map(function (r) {
+        var done = r.hit !== null && r.hit !== undefined
+        var badge = done
+          ? '<span class="pr-badge ok">命中 ' + r.hit + '/' + PRED_SIZE + '</span>'
+          : '<span class="pr-badge pending">待开奖</span>'
+        var predicted = r.nums.map(function (n) {
+          var hit = done && r.actual && r.actual.indexOf(n) < 0
+          return '<span class="pred-ball-sm ' + (hit ? 'guessed' : '') + '" style="background:' + (y.color[n] || '#888') + '">' + String(n).padStart(2, '0') + '</span>'
+        }).join('')
+        var actual = done && r.actual
+          ? '<div class="pred-nums"><span class="pn-label">实际开出</span>' + r.actual.slice().map(function (n) { return '<span class="pred-ball-sm" style="background:' + (y.color[n] || '#888') + '">' + String(n).padStart(2, '0') + '</span>' }).join('') + '</div>'
+          : ''
+        return '<div class="pred-rec">' +
+          '<div class="pred-rec-head"><span class="pr-period">第 ' + r.target + ' 期</span>' +
+          '<span class="pr-meta">基于第 ' + r.created + ' 期</span>' + badge + '</div>' +
+          '<div class="pred-nums"><span class="pn-label">推荐不中</span>' + predicted + '</div>' +
+          actual + '</div>'
+      }).join('')
+    }
+    $('predHint').textContent = '共 ' + store.records.length + ' 条'
+  }
+
+  $('refreshPredict').addEventListener('click', function () {
+    var store = predStore()
+    // 只清除待开奖的旧记录，已判定的保留
+    store.records = store.records.filter(function (r) { return r.hit !== null && r.hit !== undefined })
+    predSave(store)
+    renderPredict()
+    showMsg('已重新生成推荐', '完成', 2000)
+  })
+
   function renderAll() {
     renderCards()
     renderTable()
     renderHistory()
     renderZstats()
+    renderPredict()
     $('historyTotal').textContent = current().draws.length
     if ($('panelChart').classList.contains('active')) renderChart()
   }
@@ -1055,17 +1269,19 @@
 
   function switchTab(name) {
     if (name !== 'Zstats') hideZodTip();
-    ['Live', 'Table', 'Zstats', 'Chart', 'History'].forEach(function (n) {
+    ['Live', 'Table', 'Zstats', 'Predict', 'Chart', 'History'].forEach(function (n) {
       $('tab' + n).classList.toggle('active', n === name)
       $('panel' + n).classList.toggle('active', n === name)
     })
     if (name === 'Chart') renderChart()
     if (name === 'Zstats') renderZstats()
+    if (name === 'Predict') renderPredict()
     if (name === 'Live') refreshLive()
   }
   $('tabLive').addEventListener('click', function () { switchTab('Live') })
   $('tabTable').addEventListener('click', function () { switchTab('Table') })
   $('tabZstats').addEventListener('click', function () { switchTab('Zstats') })
+  $('tabPredict').addEventListener('click', function () { switchTab('Predict') })
   $('tabChart').addEventListener('click', function () { switchTab('Chart') })
   $('tabHistory').addEventListener('click', function () { switchTab('History') })
 
