@@ -1238,7 +1238,7 @@
     if (nextRec) {
       var balls = nextRec.nums.map(function (n) {
         var z = y.zodiac[n] || ''
-        return '<div class="pred-ball"><span class="ball ' + (y.color[n] === '#FF0000' ? 'red' : y.color[n] === '#0000FF' ? 'blue' : 'green') + '"><span class="bnum">' + String(n).padStart(2, '0') + '</span><span class="bzod">' + z + '</span></span></div>'
+        return '<div class="pred-ball"><span class="ball" style="background:' + (y.color[n] || '#888') + '"><span class="bnum">' + String(n).padStart(2, '0') + '</span><span class="bzod">' + z + '</span></span></div>'
       }).join('')
       $('predNext').innerHTML = '<div class="pred-balls">' + balls + '</div>' +
         '<div class="pred-meta">目标：第 ' + target + ' 期（基于第 ' + lastPeriod + ' 期数据）· ' + nextRec.time + ' 生成</div>'
@@ -1433,11 +1433,11 @@
     if (next) {
       var twoBalls = next.two.map(function (n) {
         var z = y.zodiac[n] || ''
-        return '<div class="pred-ball"><span class="ball ' + (y.color[n] === '#FF0000' ? 'red' : y.color[n] === '#0000FF' ? 'blue' : 'green') + '"><span class="bnum">' + String(n).padStart(2, '0') + '</span><span class="bzod">' + z + '</span></span></div>'
+        return '<div class="pred-ball"><span class="ball" style="background:' + (y.color[n] || '#888') + '"><span class="bnum">' + String(n).padStart(2, '0') + '</span><span class="bzod">' + z + '</span></span></div>'
       }).join('')
       var threeBalls = next.three.map(function (n) {
         var z = y.zodiac[n] || ''
-        return '<div class="pred-ball"><span class="ball ' + (y.color[n] === '#FF0000' ? 'red' : y.color[n] === '#0000FF' ? 'blue' : 'green') + '"><span class="bnum">' + String(n).padStart(2, '0') + '</span><span class="bzod">' + z + '</span></span></div>'
+        return '<div class="pred-ball"><span class="ball" style="background:' + (y.color[n] || '#888') + '"><span class="bnum">' + String(n).padStart(2, '0') + '</span><span class="bzod">' + z + '</span></span></div>'
       }).join('')
       $('pmNext').innerHTML =
         '<div class="pred-block-title" style="font-size:13px;color:var(--muted);margin-bottom:6px">2中2 · 2个全中</div>' +
