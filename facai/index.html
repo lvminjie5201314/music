@@ -160,7 +160,7 @@
   .zs-chip.c-blue { background: #1565c0; }
   .zs-chip.c-green { background: #2e7d32; }
   /* 不中推荐 */
-  .pred-summary { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-bottom: 16px; }
+  .pred-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 16px; }
   .pred-summary .ps-item { background: var(--surface); border: 0.5px solid var(--border); border-radius: 10px; padding: 12px 14px; text-align: center; }
   .pred-summary .ps-label { font-size: 12px; color: var(--muted); }
   .pred-summary .ps-value { font-size: 22px; font-weight: 600; margin-top: 4px; }
@@ -456,7 +456,7 @@
       <div class="pred-block-title">历史记录 <span class="pred-hint" id="predHint"></span></div>
       <div class="pred-history" id="predHistory"></div>
     </div>
-    <p class="note">推荐基于长期频率、近期热度、爆冷风险、降温动量多维度筛选，从下期开始统计。每次打开页面自动核对已开奖的推荐；命中数指推荐的 5 个号中实际未开出的个数，命中率 = 累计命中 / (推荐次数 × 5)。彩票每期独立随机，历史准确率不代表未来，仅供参考。</p>
+    <p class="note">推荐基于长期频率、近期热度、爆冷风险、降温动量多维度筛选，从下期开始统计。每次打开页面自动核对已开奖的推荐。开奖 7 个号码（6 正码 + 特码）全算：推荐的 5 个号只要中了对面任何一个就算失手。中奖指 5 个号全部没开出，中奖率 = 中奖期数 / 已判定期数；单号命中率 = 未开出号数 / (已判定 × 5)。彩票每期独立随机，历史准确率不代表未来，仅供参考。</p>
   </div>
 
   <div id="panelPingma" class="panel">
@@ -1191,13 +1191,14 @@
     ;(y.draws || []).forEach(function (d) { byPeriod[String(d.period)] = d })
     var changed = false
     store.records.forEach(function (r) {
-      if (r.hit !== null && r.hit !== undefined) return
       var d = byPeriod[String(r.target)]
       if (!d) return
-      var opened = (d.nums || []).slice(0, 6)
-      r.hit = r.nums.filter(function (n) { return opened.indexOf(n) < 0 }).length
+      // 7 个号码全算（前 6 正码 + 第 7 特码）：推荐号只要在其中任何一个就算预测错
+      var opened = (d.nums || []).slice(0, 7)
+      var hit = r.nums.filter(function (n) { return opened.indexOf(n) < 0 }).length
+      if (r.hit !== hit || !r.actual || r.actual.length !== opened.length) changed = true
+      r.hit = hit
       r.actual = opened.slice()
-      changed = true
     })
     if (changed) predSave(store)
     return store
@@ -1208,7 +1209,12 @@
     var done = records.filter(function (r) { return r.hit !== null && r.hit !== undefined })
     var hits = done.reduce(function (s, r) { return s + r.hit }, 0)
     var total = done.length * PRED_SIZE
-    return { done: done.length, pending: records.length - done.length, hits: hits, total: total, rate: total ? hits / total * 100 : 0 }
+    var win = done.filter(function (r) { return r.hit === PRED_SIZE }).length
+    return {
+      done: done.length, pending: records.length - done.length,
+      hits: hits, total: total, rate: total ? hits / total * 100 : 0,
+      win: win, winRate: done.length ? win / done.length * 100 : 0
+    }
   }
 
   function renderPredict() {
@@ -1238,8 +1244,9 @@
     $('predSummary').innerHTML =
       '<div class="ps-item"><div class="ps-label">已判定</div><div class="ps-value">' + st.done + ' 期</div></div>' +
       '<div class="ps-item"><div class="ps-label">待开奖</div><div class="ps-value">' + st.pending + ' 期</div></div>' +
-      '<div class="ps-item"><div class="ps-label">命中 / 总数</div><div class="ps-value">' + st.hits + ' / ' + st.total + '</div></div>' +
-      '<div class="ps-item"><div class="ps-label">命中率</div><div class="ps-value hl">' + st.rate.toFixed(1) + '%</div></div>'
+      '<div class="ps-item"><div class="ps-label">中奖期数(5全不中)</div><div class="ps-value hl">' + st.win + ' / ' + st.done + '</div></div>' +
+      '<div class="ps-item"><div class="ps-label">中奖率</div><div class="ps-value hl">' + st.winRate.toFixed(1) + '%</div></div>' +
+      '<div class="ps-item"><div class="ps-label">单号命中率</div><div class="ps-value">' + st.rate.toFixed(1) + '%</div></div>'
 
     var nextRec = store.records.filter(function (r) { return String(r.target) === target })[0]
     if (nextRec) {
@@ -1264,7 +1271,10 @@
           return markedBall(n, y, ok)
         }).join('')
         var actual = done && r.actual
-          ? '<div class="pred-nums"><span class="pn-label">实际开出</span>' + r.actual.slice().map(function (n) { return markedBall(n, y, null) }).join('') + '</div>'
+          ? '<div class="pred-nums"><span class="pn-label">实际开出</span>' +
+            r.actual.slice(0, 6).map(function (n) { return markedBall(n, y, null) }).join('') +
+            '<span class="pn-label" style="margin-left:6px">特码</span>' +
+            (r.actual[6] !== undefined ? markedBall(r.actual[6], y, null) : '') + '</div>'
           : ''
         return '<div class="pred-rec">' +
           '<div class="pred-rec-head"><span class="pr-period">第 ' + r.target + ' 期</span>' +
