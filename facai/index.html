@@ -50,7 +50,13 @@
   thead th:hover:not(.no-sort) { color: var(--text); }
   tbody tr:hover { background: var(--surface-2); }
   /* 双色球历史走势表 */
-  .ssq-wrap { overflow-x: auto; }
+  .ssq-wrap { overflow-x: auto; scrollbar-width: none; -ms-overflow-style: none; }
+  .ssq-wrap::-webkit-scrollbar { display: none; }
+  .ssq-scroll { overflow-x: auto; overflow-y: hidden; height: 12px; margin-bottom: 4px; }
+  .ssq-scroll::-webkit-scrollbar { height: 10px; }
+  .ssq-scroll::-webkit-scrollbar-thumb { background: var(--border); border-radius: 5px; }
+  .ssq-scroll::-webkit-scrollbar-track { background: transparent; }
+  .ssq-scroll-inner { height: 1px; }
   table.ssq { width: max-content; min-width: 100%; font-size: 12px; }
   .ssq th, .ssq td { padding: 0; border: none; border-right: .5px solid var(--border); border-bottom: .5px solid var(--border); text-align: center; white-space: nowrap; }
   .ssq thead th { padding: 7px 4px; font-size: 12px; cursor: default; background: var(--surface-2); }
@@ -529,6 +535,7 @@
       <span class="note" id="ssqMeta" style="margin:0">双色球近 100 期开奖走势</span>
       <button class="btn-primary" id="refreshSsq" style="margin-left:auto">刷新数据</button>
     </div>
+    <div class="ssq-scroll" id="ssqScroll"><div class="ssq-scroll-inner" id="ssqScrollInner"></div></div>
     <div class="ssq-wrap" id="ssqWrap"></div>
   </div>
 </div>
@@ -1581,7 +1588,25 @@ var SSQ_DATA = [{"code":"2026145","date":"2026-12-17(四)","red":[4,9,10,14,22,3
       h += '</tr>'
     })
     h += '</tbody></table>'
-    $('ssqWrap').innerHTML = h
+    var wrap = $('ssqWrap')
+    wrap.innerHTML = h
+    // 顶部镜像滚动条：内容宽度撑满后与表格同步，底部原生滚动条已隐藏
+    $('ssqScrollInner').style.width = wrap.scrollWidth + 'px'
+    if (!window.__ssqLinked) {
+      window.__ssqLinked = true
+      var bar = $('ssqScroll')
+      var syncing = false
+      function link(a, b) {
+        a.addEventListener('scroll', function () {
+          if (syncing) return
+          syncing = true
+          b.scrollLeft = a.scrollLeft
+          requestAnimationFrame(function () { syncing = false })
+        })
+      }
+      link(bar, wrap)
+      link(wrap, bar)
+    }
     var first = data[0], last = data[data.length - 1]
     $('ssqMeta').textContent = '双色球 ' + data.length + ' 期走势（' + last.code + ' ~ ' + first.code + '）· 红球/蓝球高亮为开出号'
   }
