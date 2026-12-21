@@ -1,0 +1,88 @@
+name: 自动同步双色球开奖数据
+
+# 中彩网接口没有 CORS 头，浏览器无法直连，页面用的是构建时内嵌的数据快照。
+# 本任务每天定时抓最新 100 期，写回 facai/index.html 里的 SSQ_DATA，自动提交触发 Pages 更新。
+on:
+  schedule:
+    # 与域名同步(UTC 01:00)错峰，避免两个任务同时 push 冲突
+    - cron: '0 2 * * *'    # 每天 UTC 02:00（北京时间 10:00）
+    - cron: '30 14 * * *'  # 每天 UTC 14:30（北京时间 22:30，覆盖当晚开奖）
+  workflow_dispatch:       # 支持手动点运行
+
+permissions:
+  contents: write
+
+jobs:
+  sync-ssq:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出仓库
+        uses: actions/checkout@v4
+
+      - name: 抓取中彩网双色球最新100期
+        id: fetch
+        run: |
+          set -e
+          URL='https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice?name=ssq&pageNo=1&pageSize=100&systemType=PC'
+          curl -fsSL --max-time 30 -A 'Mozilla/5.0' -e 'https://www.cwl.gov.cn/' "$URL" -o ssq_raw.json
+          python3 - <<'PY'
+          import json
+          d = json.load(open('ssq_raw.json', encoding='utf-8'))
+          if d.get('state') != 0 or not d.get('result'):
+              raise SystemExit('接口返回异常: %s' % d.get('message'))
+          rows = d['result']
+          # 校验字段完整性，坏数据宁可不更新
+          for x in rows:
+              if not x.get('code') or not x.get('red') or not x.get('blue'):
+                  raise SystemExit('开奖数据字段缺失')
+              if len(x['red'].split(',')) != 6:
+                  raise SystemExit('红球不是6个: %s' % x['code'])
+          print('抓取成功 %d 期, 最新 %s' % (len(rows), rows[0]['code']))
+          PY
+
+      - name: 更新页面内嵌数据并提交
+        run: |
+          set -e
+          FILE='facai/index.html'
+          [ -f "$FILE" ] || { echo "::error::找不到 $FILE"; exit 1; }
+          python3 - "$FILE" <<'PY'
+          import json, re, sys
+          path = sys.argv[1]
+          d = json.load(open('ssq_raw.json', encoding='utf-8'))
+          rows = [{
+              'code': x['code'], 'date': x['date'],
+              'red': [int(n) for n in x['red'].split(',')],
+              'blue': int(x['blue'])
+          } for x in d['result']]
+
+          with open(path, encoding='utf-8') as f:
+              text = f.read()
+          m = re.search(r'var SSQ_DATA = (\[.*\]);', text)
+          if not m:
+              raise SystemExit('::error::未找到 SSQ_DATA 数据段，页面结构已变，停止更新')
+          old = json.loads(m.group(1))
+          old_latest = old[0]['code'] if old else ''
+          new_latest = rows[0]['code']
+          print('现有最新 %s -> 抓取最新 %s' % (old_latest, new_latest))
+          if new_latest <= old_latest:
+              print('已是最新，无需更新')
+              raise SystemExit(0)
+
+          payload = 'var SSQ_DATA = ' + json.dumps(rows, ensure_ascii=False, separators=(',', ':')) + ';'
+          text2 = text[:m.start()] + payload + text[m.end():]
+          with open(path, 'w', encoding='utf-8') as f:
+              f.write(text2)
+          print('已写入新数据 %d 期' % len(rows))
+          PY
+
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add "$FILE"
+          if git diff --cached --quiet; then
+            echo '内容无变化'
+            exit 0
+          fi
+          LATEST=$(python3 -c "import json;print(json.load(open('ssq_raw.json'))['result'][0]['code'])")
+          git commit -m "data: 自动同步双色球开奖数据 -> $LATEST"
+          git push
+          echo '已推送，GitHub Pages 几分钟后自动更新'
