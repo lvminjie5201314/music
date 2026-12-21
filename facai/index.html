@@ -1552,10 +1552,58 @@ var SSQ_DATA = [{"code":"2026146","date":"2026-12-20(日)","red":[2,11,13,15,25,
     renderAll()
   })
 
-  // ===== 双色球历史走势：内嵌数据渲染，前区1-35每6个粗分隔，后区1-16每4个粗分隔 =====
-  function renderSsq() {
-    var data = (typeof SSQ_DATA !== 'undefined' && SSQ_DATA) ? SSQ_DATA : []
-    if (!data.length) { $('ssqWrap').innerHTML = '<div class="note">暂无数据</div>'; return }
+  // ===== 双色球历史走势：JSONP 实时拉取，前区1-35每6个粗分隔，后区1-16每4个粗分隔 =====
+  var SSQ_API = 'https://view.lottery.sina.com.cn/zst/api/zst/table'
+  function ssqJsonp(cb, onErr) {
+    var name = '__ssqCb' + Date.now()
+    var s = document.createElement('script')
+    var done = false
+    var timer = setTimeout(function () { finish(null, '请求超时') }, 12000)
+    function finish(data, err) {
+      if (done) return
+      done = true
+      clearTimeout(timer)
+      delete window[name]
+      if (s.parentNode) s.parentNode.removeChild(s)
+      if (err) onErr(err); else cb(data)
+    }
+    window[name] = function (d) { finish(d) }
+    s.src = SSQ_API + '?format=json&__caller__=wap&__version__=1.0.0&__verno__=10000' +
+      '&lottoType=ssq&actionType=chzs&type=50&callback=' + name
+    s.onerror = function () { finish(null, '接口加载失败') }
+    document.head.appendChild(s)
+  }
+
+  function loadSsq() {
+    $('ssqMeta').textContent = '正在获取双色球最新开奖数据...'
+    ssqJsonp(function (d) {
+      try {
+        var t = d.result.data
+        var stats = t.table.openInfoStats
+        var weekCn = ['', '一', '二', '三', '四', '五', '六', '日']
+        var rows = Object.keys(stats).sort().reverse().map(function (code) {
+          var x = stats[code]
+          return {
+            code: code,
+            date: '周' + (weekCn[x.week] || ''),
+            red: (x.openRedResults || []).map(Number),
+            blue: Number(x.openBlueResults && x.openBlueResults[0])
+          }
+        }).filter(function (r) { return r.red.length === 6 && r.blue > 0 })
+        if (!rows.length) throw new Error('开奖数据为空')
+        renderSsq(rows)
+      } catch (e) {
+        $('ssqWrap').innerHTML = '<div class="note">数据解析失败：' + e.message + '</div>'
+        $('ssqMeta').textContent = '获取失败'
+      }
+    }, function (err) {
+      $('ssqWrap').innerHTML = '<div class="note">获取开奖数据失败（' + err + '），请检查网络后重试</div>'
+      $('ssqMeta').textContent = '获取失败'
+    })
+  }
+
+  function renderSsq(data) {
+    if (!data || !data.length) { $('ssqWrap').innerHTML = '<div class="note">暂无数据</div>'; return }
     var h = '<table class="ssq"><thead>'
     // 分组表头：前区 / 后区
     h += '<tr><th class="group" rowspan="2">期号</th><th class="group" rowspan="2">开奖日期</th>'
@@ -1621,7 +1669,7 @@ var SSQ_DATA = [{"code":"2026146","date":"2026-12-20(日)","red":[2,11,13,15,25,
     if (name === 'Zstats') renderZstats()
     if (name === 'Predict') renderPredict()
     if (name === 'Pingma') renderPingma()
-    if (name === 'Ssq') renderSsq()
+    if (name === 'Ssq') loadSsq()
     if (name === 'Live') refreshLive()
   }
   $('tabLive').addEventListener('click', function () { switchTab('Live') })
@@ -1633,9 +1681,10 @@ var SSQ_DATA = [{"code":"2026146","date":"2026-12-20(日)","red":[2,11,13,15,25,
   $('tabHistory').addEventListener('click', function () { switchTab('History') })
   $('tabSsq').addEventListener('click', function () { switchTab('Ssq') })
   $('refreshSsq').addEventListener('click', function () {
-    renderSsq()
     var btn = $('refreshSsq'); var old = btn.textContent
-    btn.textContent = '已是最新快照'; setTimeout(function () { btn.textContent = old }, 2500)
+    btn.textContent = '获取中...'; btn.disabled = true
+    loadSsq()
+    setTimeout(function () { btn.textContent = old; btn.disabled = false }, 1500)
   })
 
   $('zPrev').addEventListener('click', function () {
