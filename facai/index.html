@@ -1569,7 +1569,7 @@ var SSQ_DATA = [{"code":"2026146","date":"2026-12-20(日)","red":[2,11,13,15,25,
     }
     window[name] = function (d) { finish(d) }
     s.src = SSQ_API + '?format=json&__caller__=wap&__version__=1.0.0&__verno__=10000' +
-      '&lottoType=ssq&actionType=chzs&type=50&callback=' + name
+      '&lottoType=ssq&actionType=chzs&type=100&callback=' + name
     s.onerror = function () { finish(null, '接口加载失败') }
     document.head.appendChild(s)
   }
